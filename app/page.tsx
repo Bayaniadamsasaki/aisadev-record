@@ -471,27 +471,41 @@ export default function AisaDevRecord() {
       </CardHeader>
       <CardContent className="p-6">
         <Tabs defaultValue="all" className="w-full">
-          <TabsList className="grid w-full grid-cols-3 mb-6">
-            <TabsTrigger value="all" onClick={() => setFilter({ ...filter, type: "all" })}>
+          <TabsList className="grid w-full grid-cols-3 mb-4 sm:mb-6 h-10 sm:h-11">
+            <TabsTrigger 
+              value="all" 
+              onClick={() => setFilter({ ...filter, type: "all" })}
+              className="text-xs sm:text-sm py-2 px-2 sm:px-4"
+            >
               All
             </TabsTrigger>
-            <TabsTrigger value="income" onClick={() => setFilter({ ...filter, type: "income" })}>
-              💰 Income
+            <TabsTrigger 
+              value="income" 
+              onClick={() => setFilter({ ...filter, type: "income" })}
+              className="text-xs sm:text-sm py-2 px-1 sm:px-4"
+            >
+              <span className="hidden sm:inline">💰 Income</span>
+              <span className="sm:hidden">💰</span>
             </TabsTrigger>
-            <TabsTrigger value="expense" onClick={() => setFilter({ ...filter, type: "expense" })}>
-              💸 Expense
+            <TabsTrigger 
+              value="expense" 
+              onClick={() => setFilter({ ...filter, type: "expense" })}
+              className="text-xs sm:text-sm py-2 px-1 sm:px-4"
+            >
+              <span className="hidden sm:inline">💸 Expense</span>
+              <span className="sm:hidden">💸</span>
             </TabsTrigger>
           </TabsList>
 
           <TabsContent value="all" className="mt-4">
             <div className="space-y-3 max-h-96 overflow-y-auto">
               {filteredTransactions.length === 0 ? (
-                <div className="text-center py-12">
-                  <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <Calendar className="w-8 h-8 text-slate-400" />
+                <div className="text-center py-8 sm:py-12">
+                  <div className="w-12 h-12 sm:w-16 sm:h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Calendar className="w-6 h-6 sm:w-8 sm:h-8 text-slate-400" />
                   </div>
-                  <p className="text-slate-500 dark:text-slate-400 text-lg font-medium">No transactions yet</p>
-                  <p className="text-slate-400 dark:text-slate-500 text-sm mt-2">Add your first transaction to get started</p>
+                  <p className="text-slate-500 dark:text-slate-400 text-base sm:text-lg font-medium">No transactions yet</p>
+                  <p className="text-slate-400 dark:text-slate-500 text-xs sm:text-sm mt-2">Add your first transaction to get started</p>
                   <Button 
                     className="mt-4" 
                     onClick={() => setActiveTab("add")}
@@ -504,25 +518,25 @@ export default function AisaDevRecord() {
                 filteredTransactions.map((transaction) => (
                   <div
                     key={transaction.id}
-                    className="flex items-center justify-between p-4 bg-gradient-to-r from-white to-slate-50 dark:from-slate-800 dark:to-slate-700 rounded-lg border border-slate-200 dark:border-slate-600 hover:shadow-md transition-all duration-200"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3 sm:p-4 bg-gradient-to-r from-white to-slate-50 dark:from-slate-800 dark:to-slate-700 rounded-lg border border-slate-200 dark:border-slate-600 hover:shadow-md transition-all duration-200 gap-3 sm:gap-0"
                   >
-                    <div className="flex items-center gap-4">
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                    <div className="flex items-center gap-3 sm:gap-4 flex-1">
+                      <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
                         transaction.type === "income" 
                           ? "bg-emerald-100 dark:bg-emerald-900" 
                           : "bg-red-100 dark:bg-red-900"
                       }`}>
                         {transaction.type === "income" ? (
-                          <TrendingUp className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                          <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600 dark:text-emerald-400" />
                         ) : (
-                          <TrendingDown className="w-5 h-5 text-red-600 dark:text-red-400" />
+                          <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 text-red-600 dark:text-red-400" />
                         )}
                       </div>
-                      <div>
-                        <p className="font-semibold text-slate-900 dark:text-white">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-slate-900 dark:text-white text-sm sm:text-base truncate">
                           {transaction.description}
                         </p>
-                        <div className="flex items-center gap-2 mt-1">
+                        <div className="flex items-center gap-2 mt-1 flex-wrap">
                           <Badge variant="outline" className="text-xs">
                             {transaction.category}
                           </Badge>
@@ -532,8 +546,8 @@ export default function AisaDevRecord() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className={`text-lg font-bold ${
+                    <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3">
+                      <span className={`text-base sm:text-lg font-bold ${
                         transaction.type === "income" 
                           ? "text-emerald-600 dark:text-emerald-400" 
                           : "text-red-600 dark:text-red-400"
@@ -544,7 +558,7 @@ export default function AisaDevRecord() {
                         variant="ghost"
                         size="sm"
                         onClick={() => deleteTransaction(transaction.id)}
-                        className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20"
+                        className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 flex-shrink-0 w-8 h-8 sm:w-auto sm:h-auto p-1 sm:p-2"
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
