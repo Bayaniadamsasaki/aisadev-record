@@ -39,9 +39,21 @@ export default function AisaDevRecord() {
     if (typeof window !== "undefined") {
       const loggedIn = localStorage.getItem("isLoggedIn") === "true";
       setIsLoggedIn(loggedIn);
+      
       if (!loggedIn) {
         router.push("/login");
       } else {
+        // Load transactions from localStorage
+        const savedTransactions = localStorage.getItem("aisadev-transactions");
+        if (savedTransactions) {
+          try {
+            const parsedTransactions = JSON.parse(savedTransactions);
+            setTransactions(parsedTransactions);
+          } catch (error) {
+            console.error("Error loading transactions:", error);
+          }
+        }
+        
         // Show welcome toast when logged in
         toast({
           title: "Welcome back! 👋",
@@ -51,6 +63,13 @@ export default function AisaDevRecord() {
       }
     }
   }, [router, toast]);
+
+  // Save transactions to localStorage whenever transactions change
+  useEffect(() => {
+    if (typeof window !== "undefined" && transactions.length > 0) {
+      localStorage.setItem("aisadev-transactions", JSON.stringify(transactions));
+    }
+  }, [transactions]);
 
   const [formData, setFormData] = useState({
     type: "expense" as "income" | "expense",
@@ -107,7 +126,17 @@ export default function AisaDevRecord() {
 
   const deleteTransaction = (id: string) => {
     const transactionToDelete = transactions.find(t => t.id === id);
-    setTransactions(transactions.filter((t) => t.id !== id))
+    const updatedTransactions = transactions.filter((t) => t.id !== id);
+    setTransactions(updatedTransactions);
+    
+    // Update localStorage immediately
+    if (typeof window !== "undefined") {
+      if (updatedTransactions.length > 0) {
+        localStorage.setItem("aisadev-transactions", JSON.stringify(updatedTransactions));
+      } else {
+        localStorage.removeItem("aisadev-transactions");
+      }
+    }
     
     // Show delete toast
     if (transactionToDelete) {
@@ -118,6 +147,18 @@ export default function AisaDevRecord() {
       });
     }
   }
+
+  const clearAllData = () => {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("aisadev-transactions");
+      setTransactions([]);
+      toast({
+        title: "🧹 Data Cleared",
+        description: "All transaction data has been cleared successfully.",
+        duration: 3000,
+      });
+    }
+  };
 
   const filteredTransactions = useMemo(() => {
     return transactions.filter((transaction) => {
@@ -153,6 +194,8 @@ export default function AisaDevRecord() {
     // Delay navigation to show toast
     setTimeout(() => {
       localStorage.removeItem("isLoggedIn");
+      // Keep transactions data even after logout so user doesn't lose their data
+      // localStorage.removeItem("aisadev-transactions"); // Uncomment this if you want to clear data on logout
       setIsLoggedIn(false);
       router.push("/login");
     }, 500);
@@ -228,11 +271,6 @@ export default function AisaDevRecord() {
           onClick={() => {
             setActiveTab("add");
             setFormData(prev => ({ ...prev, type: "income" }));
-            toast({
-              title: "💰 Ready to Add Income",
-              description: "Let's record your income transaction",
-              duration: 2000,
-            });
           }}
           className="bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 h-16"
         >
@@ -243,11 +281,6 @@ export default function AisaDevRecord() {
           onClick={() => {
             setActiveTab("add");
             setFormData(prev => ({ ...prev, type: "expense" }));
-            toast({
-              title: "💸 Ready to Add Expense",
-              description: "Let's record your expense transaction",
-              duration: 2000,
-            });
           }}
           className="bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 h-16"
         >
@@ -264,14 +297,7 @@ export default function AisaDevRecord() {
               <Calendar className="w-5 h-5" />
               Recent Transactions
             </span>
-            <Button variant="outline" size="sm" onClick={() => {
-              setActiveTab("transactions");
-              toast({
-                title: "📊 Viewing All Transactions",
-                description: "Here's your complete transaction history",
-                duration: 2000,
-              });
-            }}>
+            <Button variant="outline" size="sm" onClick={() => setActiveTab("transactions")}>
               View All
             </Button>
           </CardTitle>
@@ -468,14 +494,7 @@ export default function AisaDevRecord() {
                   <p className="text-slate-400 dark:text-slate-500 text-sm mt-2">Add your first transaction to get started</p>
                   <Button 
                     className="mt-4" 
-                    onClick={() => {
-                      setActiveTab("add");
-                      toast({
-                        title: "🚀 Let's Get Started!",
-                        description: "Add your first transaction to begin tracking your finances",
-                        duration: 3000,
-                      });
-                    }}
+                    onClick={() => setActiveTab("add")}
                   >
                     <Plus className="w-4 h-4 mr-2" />
                     Add Transaction
@@ -611,16 +630,7 @@ export default function AisaDevRecord() {
       <div className="fixed bottom-0 left-0 right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-t border-slate-200 dark:border-slate-700 shadow-lg lg:hidden z-50">
         <div className="grid grid-cols-3 gap-1 p-2">
           <button
-            onClick={() => {
-              setActiveTab("dashboard");
-              if (activeTab !== "dashboard") {
-                toast({
-                  title: "🏠 Dashboard",
-                  description: "Welcome back to your financial overview",
-                  duration: 2000,
-                });
-              }
-            }}
+            onClick={() => setActiveTab("dashboard")}
             className={`flex flex-col items-center justify-center py-3 px-2 rounded-lg transition-all duration-200 ${
               activeTab === "dashboard"
                 ? "bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400"
@@ -632,16 +642,7 @@ export default function AisaDevRecord() {
           </button>
           
           <button
-            onClick={() => {
-              setActiveTab("add");
-              if (activeTab !== "add") {
-                toast({
-                  title: "➕ Add Transaction",
-                  description: "Ready to record a new transaction",
-                  duration: 2000,
-                });
-              }
-            }}
+            onClick={() => setActiveTab("add")}
             className={`flex flex-col items-center justify-center py-3 px-2 rounded-lg transition-all duration-200 ${
               activeTab === "add"
                 ? "bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400"
@@ -653,16 +654,7 @@ export default function AisaDevRecord() {
           </button>
           
           <button
-            onClick={() => {
-              setActiveTab("transactions");
-              if (activeTab !== "transactions") {
-                toast({
-                  title: "📈 Transaction History",
-                  description: `Viewing ${filteredTransactions.length} transactions`,
-                  duration: 2000,
-                });
-              }
-            }}
+            onClick={() => setActiveTab("transactions")}
             className={`flex flex-col items-center justify-center py-3 px-2 rounded-lg transition-all duration-200 ${
               activeTab === "transactions"
                 ? "bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-400"
