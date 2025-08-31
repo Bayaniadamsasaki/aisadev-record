@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Toaster } from "@/components/ui/toaster"
 import { useToast } from "@/hooks/use-toast"
-import { Activity, BarChart3, Calendar, CreditCard, DollarSign, Download, Filter, Home, LogOut, PieChart, Plus, Settings, Trash2, TrendingDown, TrendingUp, User } from "lucide-react"
+import { Activity, BarChart3, Calendar, Camera, CreditCard, DollarSign, Download, FileText, Filter, Home, LogOut, PieChart, Plus, Settings, Trash2, TrendingDown, TrendingUp, User, X } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 
@@ -22,6 +22,12 @@ interface Transaction {
   description: string
   category: string
   date: string
+  receipt?: {
+    name: string
+    size: number
+    type: string
+    url: string
+  } | null
 }
 
 const categories = {
@@ -48,7 +54,17 @@ export default function AisaDevRecord() {
         if (savedTransactions) {
           try {
             const parsedTransactions = JSON.parse(savedTransactions);
-            setTransactions(parsedTransactions);
+            // Clean up transactions with expired blob URLs
+            const cleanedTransactions = parsedTransactions.map((transaction: Transaction) => {
+              if (transaction.receipt && transaction.receipt.url.startsWith('blob:')) {
+                return {
+                  ...transaction,
+                  receipt: null
+                };
+              }
+              return transaction;
+            });
+            setTransactions(cleanedTransactions);
           } catch (error) {
             console.error("Error loading transactions:", error);
           }
@@ -77,6 +93,7 @@ export default function AisaDevRecord() {
     description: "",
     category: "",
     date: new Date().toISOString().split("T")[0],
+    receipt: null as File | null,
   })
   
   const [filter, setFilter] = useState({
@@ -87,10 +104,82 @@ export default function AisaDevRecord() {
 
   // Mobile navigation state
   const [activeTab, setActiveTab] = useState("dashboard")
+  
+  // Receipt preview modal state
+  const [previewModal, setPreviewModal] = useState<{
+    isOpen: boolean;
+    receipt: Transaction['receipt'] | null;
+  }>({
+    isOpen: false,
+    receipt: null,
+  });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // Open receipt preview
+  const openReceiptPreview = (receipt: Transaction['receipt']) => {
+    setPreviewModal({
+      isOpen: true,
+      receipt: receipt,
+    });
+  };
+
+  // Close receipt preview
+  const closeReceiptPreview = () => {
+    setPreviewModal({
+      isOpen: false,
+      receipt: null,
+    });
+  };
+
+  // Handle file upload
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      // Check file size (max 5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        toast({
+          title: "❌ File Too Large",
+          description: "File size must be less than 5MB",
+          variant: "destructive",
+        });
+        return;
+      }
+      
+      // Check file type
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp', 'application/pdf'];
+      if (!allowedTypes.includes(file.type)) {
+        toast({
+          title: "❌ Invalid File Type",
+          description: "Only JPG, PNG, WEBP, and PDF files are allowed",
+          variant: "destructive",
+        });
+        return;
+      }
+      
+      setFormData(prev => ({ ...prev, receipt: file }));
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!formData.amount || !formData.description || !formData.category) return
+
+    let receiptData: { name: string; size: number; type: string; url: string } | null = null;
+    
+    if (formData.receipt) {
+      // Convert file to base64
+      const reader = new FileReader();
+      receiptData = await new Promise<{ name: string; size: number; type: string; url: string }>((resolve) => {
+        reader.onload = () => {
+          resolve({
+            name: formData.receipt!.name,
+            size: formData.receipt!.size,
+            type: formData.receipt!.type,
+            url: reader.result as string
+          });
+        };
+        reader.readAsDataURL(formData.receipt!);
+      });
+    }
 
     const newTransaction: Transaction = {
       id: Date.now().toString(),
@@ -99,6 +188,7 @@ export default function AisaDevRecord() {
       description: formData.description,
       category: formData.category,
       date: formData.date,
+      receipt: receiptData,
     }
 
     setTransactions([newTransaction, ...transactions])
@@ -106,7 +196,7 @@ export default function AisaDevRecord() {
     // Show success toast
     toast({
       title: `${formData.type === 'income' ? '💰' : '💸'} Transaction Added!`,
-      description: `${formData.type === 'income' ? 'Income' : 'Expense'} of ${formatCurrency(Number.parseFloat(formData.amount))} has been recorded successfully.`,
+      description: `${formData.type === 'income' ? 'Income' : 'Expense'} of ${formatCurrency(Number.parseFloat(formData.amount))} has been recorded successfully.${formData.receipt ? ' (with receipt)' : ''}`,
       duration: 3000,
     });
 
@@ -116,6 +206,7 @@ export default function AisaDevRecord() {
       description: "",
       category: "",
       date: new Date().toISOString().split("T")[0],
+      receipt: null,
     })
 
     // Auto navigate to dashboard on mobile after adding
@@ -330,7 +421,14 @@ export default function AisaDevRecord() {
                     </div>
                     <div>
                       <p className="font-medium text-sm">{transaction.description}</p>
-                      <p className="text-xs text-slate-500">{transaction.category}</p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-xs text-slate-500">{transaction.category}</p>
+                        {transaction.receipt && (
+                          <div className="flex items-center gap-1 text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded-full">
+                            📎 Receipt
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <span className={`font-bold text-sm ${
@@ -434,6 +532,57 @@ export default function AisaDevRecord() {
               onChange={(e) => setFormData({ ...formData, date: e.target.value })}
               required
             />
+          </div>
+
+          {/* Receipt Upload */}
+          <div className="space-y-2">
+            <Label htmlFor="receipt" className="text-sm font-medium">Upload Receipt/Proof (Optional)</Label>
+            <div className="space-y-3">
+              <Input
+                id="receipt"
+                type="file"
+                accept="image/*,.pdf"
+                onChange={handleFileUpload}
+                className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-slate-50 file:text-slate-700 hover:file:bg-slate-100"
+              />
+              <p className="text-xs text-slate-500">
+                Supported formats: JPG, PNG, WEBP, PDF (Max 5MB)
+              </p>
+              
+              {/* Show selected file */}
+              {formData.receipt && (
+                <div className="flex items-center gap-2 p-3 bg-slate-50 dark:bg-slate-800 rounded-lg">
+                  <div className="flex items-center gap-2 flex-1">
+                    {formData.receipt.type.startsWith('image/') ? (
+                      <div className="w-8 h-8 bg-blue-100 rounded flex items-center justify-center">
+                        <Camera className="w-4 h-4 text-blue-600" />
+                      </div>
+                    ) : (
+                      <div className="w-8 h-8 bg-red-100 rounded flex items-center justify-center">
+                        <FileText className="w-4 h-4 text-red-600" />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
+                        {formData.receipt.name}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {(formData.receipt.size / 1024 / 1024).toFixed(2)} MB
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setFormData(prev => ({ ...prev, receipt: null }))}
+                    className="text-red-500 hover:text-red-700 hover:bg-red-50 h-8 w-8 p-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
 
           <Button 
@@ -543,6 +692,14 @@ export default function AisaDevRecord() {
                           <span className="text-xs text-slate-500 dark:text-slate-400">
                             {new Date(transaction.date).toLocaleDateString()}
                           </span>
+                          {transaction.receipt && (
+                            <button
+                              onClick={() => openReceiptPreview(transaction.receipt)}
+                              className="flex items-center gap-1 text-xs text-blue-600 bg-blue-50 hover:bg-blue-100 px-2 py-1 rounded-full transition-colors cursor-pointer"
+                            >
+                              📎 Receipt
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -553,6 +710,148 @@ export default function AisaDevRecord() {
                           : "text-red-600 dark:text-red-400"
                       }`}>
                         {transaction.type === "income" ? "+" : "-"}{formatCurrency(transaction.amount)}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => deleteTransaction(transaction.id)}
+                        className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 flex-shrink-0 w-8 h-8 sm:w-auto sm:h-auto p-1 sm:p-2"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="income" className="mt-4">
+            <div className="space-y-3 max-h-96 overflow-y-auto">
+              {filteredTransactions.filter(t => t.type === "income").length === 0 ? (
+                <div className="text-center py-8 sm:py-12">
+                  <div className="w-12 h-12 sm:w-16 sm:h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <TrendingUp className="w-6 h-6 sm:w-8 sm:h-8 text-emerald-600" />
+                  </div>
+                  <p className="text-emerald-600 text-base sm:text-lg font-medium">No income recorded</p>
+                  <p className="text-slate-400 dark:text-slate-500 text-xs sm:text-sm mt-2">Add your first income transaction</p>
+                  <Button 
+                    className="mt-4 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700" 
+                    onClick={() => {
+                      setActiveTab("add");
+                      setFormData(prev => ({ ...prev, type: "income" }));
+                    }}
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Add Income
+                  </Button>
+                </div>
+              ) : (
+                filteredTransactions.filter(t => t.type === "income").map((transaction) => (
+                  <div
+                    key={transaction.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3 sm:p-4 bg-gradient-to-r from-emerald-50 to-emerald-100 dark:from-emerald-900/20 dark:to-emerald-800/20 rounded-lg border border-emerald-200 dark:border-emerald-600 hover:shadow-md transition-all duration-200 gap-3 sm:gap-0"
+                  >
+                    <div className="flex items-center gap-3 sm:gap-4 flex-1">
+                      <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center flex-shrink-0 bg-emerald-100 dark:bg-emerald-900">
+                        <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600 dark:text-emerald-400" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-slate-900 dark:text-white text-sm sm:text-base truncate">
+                          {transaction.description}
+                        </p>
+                        <div className="flex items-center gap-2 mt-1 flex-wrap">
+                          <Badge variant="outline" className="text-xs bg-emerald-50 text-emerald-700 border-emerald-200">
+                            {transaction.category}
+                          </Badge>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            {new Date(transaction.date).toLocaleDateString()}
+                          </span>
+                          {transaction.receipt && (
+                            <button
+                              onClick={() => openReceiptPreview(transaction.receipt)}
+                              className="flex items-center gap-1 text-xs text-blue-600 bg-blue-50 hover:bg-blue-100 px-2 py-1 rounded-full transition-colors cursor-pointer"
+                            >
+                              📎 Receipt
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3">
+                      <span className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                        +{formatCurrency(transaction.amount)}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => deleteTransaction(transaction.id)}
+                        className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20 flex-shrink-0 w-8 h-8 sm:w-auto sm:h-auto p-1 sm:p-2"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="expense" className="mt-4">
+            <div className="space-y-3 max-h-96 overflow-y-auto">
+              {filteredTransactions.filter(t => t.type === "expense").length === 0 ? (
+                <div className="text-center py-8 sm:py-12">
+                  <div className="w-12 h-12 sm:w-16 sm:h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <TrendingDown className="w-6 h-6 sm:w-8 sm:h-8 text-red-600" />
+                  </div>
+                  <p className="text-red-600 text-base sm:text-lg font-medium">No expenses recorded</p>
+                  <p className="text-slate-400 dark:text-slate-500 text-xs sm:text-sm mt-2">Add your first expense transaction</p>
+                  <Button 
+                    className="mt-4 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700" 
+                    onClick={() => {
+                      setActiveTab("add");
+                      setFormData(prev => ({ ...prev, type: "expense" }));
+                    }}
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Add Expense
+                  </Button>
+                </div>
+              ) : (
+                filteredTransactions.filter(t => t.type === "expense").map((transaction) => (
+                  <div
+                    key={transaction.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3 sm:p-4 bg-gradient-to-r from-red-50 to-red-100 dark:from-red-900/20 dark:to-red-800/20 rounded-lg border border-red-200 dark:border-red-600 hover:shadow-md transition-all duration-200 gap-3 sm:gap-0"
+                  >
+                    <div className="flex items-center gap-3 sm:gap-4 flex-1">
+                      <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center flex-shrink-0 bg-red-100 dark:bg-red-900">
+                        <TrendingDown className="w-4 h-4 sm:w-5 sm:h-5 text-red-600 dark:text-red-400" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-slate-900 dark:text-white text-sm sm:text-base truncate">
+                          {transaction.description}
+                        </p>
+                        <div className="flex items-center gap-2 mt-1 flex-wrap">
+                          <Badge variant="outline" className="text-xs bg-red-50 text-red-700 border-red-200">
+                            {transaction.category}
+                          </Badge>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            {new Date(transaction.date).toLocaleDateString()}
+                          </span>
+                          {transaction.receipt && (
+                            <button
+                              onClick={() => openReceiptPreview(transaction.receipt)}
+                              className="flex items-center gap-1 text-xs text-blue-600 bg-blue-50 hover:bg-blue-100 px-2 py-1 rounded-full transition-colors cursor-pointer"
+                            >
+                              📎 Receipt
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3">
+                      <span className="text-base sm:text-lg font-bold text-red-600 dark:text-red-400">
+                        -{formatCurrency(transaction.amount)}
                       </span>
                       <Button
                         variant="ghost"
@@ -680,6 +979,60 @@ export default function AisaDevRecord() {
           </button>
         </div>
       </div>
+
+      {/* Receipt Preview Modal */}
+      {previewModal.isOpen && previewModal.receipt && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-lg max-w-lg w-full max-h-[90vh] overflow-auto">
+            <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-700">
+              <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Receipt Preview</h3>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={closeReceiptPreview}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-5 h-5" />
+              </Button>
+            </div>
+            
+            <div className="p-4">
+              <div className="mb-4">
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  {previewModal.receipt.name}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {(previewModal.receipt.size / 1024 / 1024).toFixed(2)} MB • {previewModal.receipt.type}
+                </p>
+              </div>
+              
+              {previewModal.receipt.type.startsWith('image/') ? (
+                <div className="w-full">
+                  <img
+                    src={previewModal.receipt.url}
+                    alt="Receipt"
+                    className="w-full h-auto max-h-96 object-contain rounded-lg border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-8 bg-slate-50 dark:bg-slate-700 rounded-lg">
+                  <FileText className="w-12 h-12 text-slate-400 mb-3" />
+                  <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">PDF file cannot be previewed</p>
+                  <a
+                    href={previewModal.receipt.url}
+                    download={previewModal.receipt.name}
+                    className="inline-flex items-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  >
+                    <Download className="w-4 h-4" />
+                    Download
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <Toaster />
     </div>
   )
